@@ -88,7 +88,7 @@ ggplot(ale_data, aes(x = value, y = ALE)) +
     guide = guide_axis(check.overlap = TRUE)
   ) +
   labs(
-    #title = "Random Forest: ILR spectral balances",
+    title = "(b) ILR balances",
     x = "ILR value",
     y = expression("ALE effect on predicted yield" ~ (bu ~ ac^{-1}))
   ) +
@@ -154,7 +154,7 @@ ale_data_vi <- ale_data_vi %>%
   )
 
 # Plot ALE curves
-ggplot(ale_data_vi, aes(x = value, y = ALE)) +
+ ggplot(ale_data_vi, aes(x = value, y = ALE)) +
   geom_hline(
     yintercept = 0,
     linetype = "dashed",
@@ -172,7 +172,7 @@ ggplot(ale_data_vi, aes(x = value, y = ALE)) +
   ) +
   facet_wrap(~ VI, scales = "free_x", ncol = 3) +
   labs(
-    #title = "Random Forest: Vegetation indices",
+    title = "(a) Vegetation indices",
     x = "Vegetation index value",
     y = expression("ALE effect on predicted yield" ~ (bu ~ ac^{-1}))
   ) +

@@ -52,8 +52,6 @@ registerDoParallel(cl)
 
 # Tuning grids
 ```{r}
-set.seed(123)
-
 VI_rf_grid <- grid_regular(
   mtry(range = c(2, 8)),
   min_n(range = c(2, 25)),
@@ -69,6 +67,7 @@ VI_metrics_used <- yardstick::metric_set(
   yardstick::mae
 )
 
+set.seed(123)
 VI_rf_tune <- tune_grid(
   VI_rf_wf,
   resamples = cv_folds_vi,
@@ -93,10 +92,12 @@ VI_final_rf_wf  <- finalize_workflow(VI_rf_wf, VI_best_rf)
 ```{r}
 data_split <- make_splits(train_vi, test_vi)
 
+set.seed(123)
 VI_rf_final <- last_fit(
   VI_final_rf_wf, data_split, metrics = VI_metrics_used
 )
 ```
+
 
 # Compare performance
 ```{r}
@@ -150,7 +151,7 @@ all_predictions_VI <- bind_rows(
 VI_metrics_plot <- all_predictions_VI %>%
   group_by(dataset, model) %>%
   summarise(
-    R2   = yardstick::rsq_trad_vec(Yield_avg, .pred),
+    R2   = yardstick::rsq_vec(Yield_avg, .pred),
     RMSE = yardstick::rmse_vec(Yield_avg, .pred),
     MAE  = yardstick::mae_vec(Yield_avg, .pred),
     .groups = "drop"
@@ -275,7 +276,7 @@ VI_pred <- all_predictions_VI %>%
   labs(
     x = expression("Observed yield" ~ (bu ~ ac^{-1})),
     y = expression("Predicted yield" ~ (bu ~ ac^{-1})),
-    title = "(A) Vegetation indices"
+    title = "(a) Vegetation indices"
   ) +
   theme_bw() +
   theme(
@@ -317,6 +318,7 @@ metrics_table_VI <- all_predictions_VI %>%
 metrics_table_VI
 ```
 
+
 # Variable importance for Random Forest
 ```{r}
 rf_fit_VI <- extract_workflow(VI_rf_final) %>%
@@ -325,7 +327,7 @@ rf_fit_VI <- extract_workflow(VI_rf_final) %>%
 vip(rf_fit_VI, num_features = 15,
     aesthetics = list(fill = "midnightblue",
                       colour = "midnightblue")) +
-  labs(title = "(A) Vegetation Indices") +
+  labs(title = "(a) Vegetation Indices") +
   theme_bw() +
   theme(
     axis.title = element_text(size = 14),
@@ -334,6 +336,366 @@ vip(rf_fit_VI, num_features = 15,
   )
 ggsave("Figures/Figures_01/VI_VarImp_plot.png", width = 6, height = 5, dpi = 600)
 ```
+
+
+
+```{r}
+# Combine predictions
+combined_predictions <- bind_rows(
+  all_predictions_VI %>%
+    mutate(predictor_type = "Vegetation indices"),
+  all_predictions_ilr %>%
+    mutate(predictor_type = "ILR spectral balances")
+) %>%
+  filter(dataset == "Validation (2024)") %>%
+  mutate(
+    predictor_type = factor(
+      predictor_type,
+      levels = c("Vegetation indices", "ILR spectral balances")
+    )
+  )
+
+# Combine labels
+combined_metrics <- bind_rows(
+  VI_metrics_plot %>%
+    mutate(predictor_type = "Vegetation indices"),
+  metrics_plot %>%
+    mutate(predictor_type = "ILR spectral balances")
+) %>%
+  filter(dataset == "Validation (2024)") %>%
+  mutate(
+    predictor_type = factor(
+      predictor_type,
+      levels = c("Vegetation indices", "ILR spectral balances")
+    )
+  )
+
+# Faceted graph
+combined_pred <- ggplot(
+  combined_predictions,
+  aes(x = Yield_avg, y = .pred)
+) +
+  geom_point(
+    shape = 1,
+    colour = "midnightblue",
+    alpha = 0.2
+  ) +
+  geom_smooth(
+    method = "lm",
+    formula = y ~ x,
+    se = FALSE,
+    colour = "gray20",
+    linewidth = 0.5,
+    fullrange = TRUE
+  ) +
+  geom_abline(
+    intercept = 0,
+    slope = 1,
+    linetype = "dashed",
+    colour = "red"
+  ) +
+  annotate(
+    "text",
+    x = 65,
+    y = 80,
+    label = "1:1 line",
+    colour = "red",
+    size = 3
+  ) +
+  geom_label(
+    data = combined_metrics,
+    aes(x = x, y = y, label = label),
+    inherit.aes = FALSE,
+    hjust = 1.1,
+    vjust = -0.1,
+    size = 3
+  ) +
+  facet_grid(. ~ predictor_type) +
+  scale_x_continuous(
+    limits = c(0, NA),
+    breaks = seq(0, 125, by = 25),
+    expand = expansion(mult = c(0, 0.05))
+  ) +
+  scale_y_continuous(
+    limits = c(0, NA),
+    breaks = seq(0, 125, by = 25),
+    expand = expansion(mult = c(0, 0.05))
+  ) +
+  labs(
+    x = expression("Observed yield" ~ (bu ~ ac^{-1})),
+    y = expression("Predicted yield" ~ (bu ~ ac^{-1}))
+  ) +
+  theme_bw() +
+  theme(
+    axis.title = element_text(size = 10),
+    axis.text = element_text(size = 10),
+    strip.text = element_text(size = 10)
+  )
+
+combined_pred
+ggsave("Figures/Figures_01/2024_plot.png", width = 5, height = 3, dpi = 600)
+```
+
+
+```{r}
+# Extract fitted models
+rf_fit_VI <- extract_workflow(VI_rf_final) %>%
+  extract_fit_parsnip()
+
+rf_fit_ilr <- extract_workflow(rf_final) %>%
+  extract_fit_parsnip()
+
+# Combine variable importance
+combined_importance <- bind_rows(
+  vip::vi(rf_fit_VI) %>%
+    mutate(predictor_type = "Vegetation indices"),
+  vip::vi(rf_fit_ilr) %>%
+    mutate(predictor_type = "ILR spectral balances")
+) %>%
+  group_by(predictor_type) %>%
+  slice_max(Importance, n = 15, with_ties = FALSE) %>%
+  ungroup() %>%
+  mutate(
+    predictor_type = factor(
+      predictor_type,
+      levels = c("Vegetation indices", "ILR spectral balances")
+    ),
+    Variable = reorder(Variable, Importance)
+  )
+
+# Faceted graph
+combined_vip <- ggplot(
+  combined_importance,
+  aes(x = Importance, y = Variable)
+) +
+  geom_col(
+    fill = "midnightblue",
+    colour = "midnightblue",
+    width = 0.7
+  ) +
+  facet_wrap(
+    ~ predictor_type,
+    nrow = 1,
+    scales = "free_y"
+  ) +
+  labs(
+    x = "Variable importance",
+    y = NULL
+  ) +
+  theme_bw() +
+  theme(
+    axis.title = element_text(size = 10),
+    axis.text = element_text(size = 10),
+    strip.text = element_text(size = 10)
+  )
+
+combined_vip
+ggsave("Figures/Figures_01/2024_VI_plot.png", width = 6, height = 3, dpi = 600)
+```
+
+
+
+```{r}
+# Prepare data
+density_data <- data_ML %>%
+  dplyr::select(year, all_of(c(vi_vars, ilr_vars))) %>%
+  pivot_longer(
+    cols = all_of(c(vi_vars, ilr_vars)),
+    names_to = "Predictor",
+    values_to = "Value"
+  ) %>%
+  filter(is.finite(Value)) %>%
+  mutate(
+    year = factor(year, levels = 2019:2024),
+    Predictor = factor(
+      Predictor,
+      levels = c(vi_vars, ilr_vars)
+    )
+  )
+
+year_colours <- c(
+  "2019" = "#0072B2",
+  "2020" = "#E69F00",
+  "2021" = "#009E73",
+  "2022" = "#CC79A7",
+  "2023" = "#D55E00",
+  "2024" = "#56B4E9"
+)
+
+# Function to create each plot
+make_density_plot <- function(vars, title) {
+  density_data %>%
+    filter(Predictor %in% vars) %>%
+    ggplot(aes(x = Value, colour = year, fill = year)) +
+    geom_density(
+      alpha = 0.2,
+      linewidth = 0.6
+    ) +
+    facet_grid(
+      year ~ Predictor,
+      scales = "free_x"
+    ) +
+    scale_colour_manual(values = year_colours) +
+    scale_fill_manual(values = year_colours) +
+    scale_x_continuous(
+      breaks = scales::breaks_pretty(n = 3),
+      guide = guide_axis(check.overlap = TRUE)
+    ) +
+    labs(
+      title = title,
+      x = "Predictor value",
+      y = "Density"
+    ) +
+    theme_bw() +
+    theme(
+      axis.title = element_text(size = 14),
+      axis.text = element_text(size = 9),
+      axis.text.x = element_text(angle = 45, hjust = 1),
+      plot.title = element_text(size = 14),
+      strip.text = element_text(size = 11),
+      panel.grid.minor = element_blank(),
+      legend.position = "none"
+    )
+}
+
+# VI plot: years in rows, VIs in columns
+density_VI <- make_density_plot(
+  vi_vars,
+  "a) Vegetation indices"
+)
+
+# ILR plot: years in rows, ILRs in columns
+density_ILR <- make_density_plot(
+  ilr_vars,
+  "b) ILR spectral balances"
+)
+
+density_ILR
+ggsave("Figures/Figures_01/density_plot_ilr.png", width = 10, height = 5, dpi = 600)
+```
+
+```{r}
+density_VI
+ggsave("Figures/Figures_01/density_plot_VI.png", width = 10, height = 5, dpi = 600)
+```
+
+
+```{r}
+make_histogram <- function(vars, title) {
+  histogram_data %>%
+    filter(Predictor %in% vars) %>%
+    group_by(year, Predictor) %>%
+    mutate(observation_weight = 1 / n()) %>%
+    ungroup() %>%
+    ggplot(aes(x = Value, fill = year, weight = observation_weight)) +
+    geom_histogram(
+      bins = 30,
+      colour = "white",
+      linewidth = 0.15,
+      alpha = 0.85
+    ) +
+    facet_grid(
+      year ~ Predictor,
+      scales = "free_x"
+    ) +
+    scale_fill_manual(values = year_colours) +
+    scale_x_continuous(
+      breaks = scales::breaks_pretty(n = 3),
+      guide = guide_axis(check.overlap = TRUE)
+    ) +
+    scale_y_continuous(
+      breaks = scales::breaks_pretty(n = 3),
+      labels = scales::label_percent(),
+      minor_breaks = NULL
+    ) +
+    labs(
+      title = title,
+      x = "Predictor value",
+      y = "Percentage of observations"
+    ) +
+    theme_bw() +
+    theme(
+      axis.title = element_text(size = 14),
+      axis.text = element_text(size = 9),
+      axis.text.x = element_text(angle = 45, hjust = 1),
+      plot.title = element_text(size = 14),
+      strip.text = element_text(size = 11),
+      panel.grid.minor = element_blank(),
+      legend.position = "none"
+    )
+}
+
+histogram_VI <- make_histogram(vi_vars, "a) Vegetation indices")
+histogram_ILR <- make_histogram(ilr_vars, "b) ILR spectral balances")
+
+histogram_VI
+ggsave("Figures/Figures_01/histogram_plot_VI.png", width = 10, height = 5, dpi = 600)
+```
+
+```{r}
+histogram_ILR
+ggsave("Figures/Figures_01/histogram_plot_ILR.png", width = 10, height = 5, dpi = 600)
+```
+
+```{r}
+boxplot_data <- histogram_data %>%
+  filter(Predictor %in% c(vi_vars, ilr_vars)) %>%
+  mutate(
+    year = factor(year, levels = 2019:2024),
+    Predictor = factor(Predictor, levels = c(vi_vars, ilr_vars)),
+    predictor_type = factor(
+      if_else(
+        Predictor %in% vi_vars,
+        "Vegetation indices",
+        "ILR spectral balances"
+      ),
+      levels = c("Vegetation indices", "ILR spectral balances")
+    )
+  )
+
+make_boxplot <- function(vars, title) {
+  boxplot_data %>%
+    filter(Predictor %in% vars) %>%
+    ggplot(aes(x = year, y = Value, fill = year)) +
+    geom_boxplot(
+      width = 0.72,
+      linewidth = 0.35,
+      outlier.size = 0.4,
+      outlier.alpha = 0.15
+    ) +
+    facet_wrap(~ Predictor, ncol = 3, scales = "free_y") +
+    scale_fill_manual(values = year_colours) +
+    scale_y_continuous(
+      breaks = scales::breaks_pretty(n = 3),
+      minor_breaks = NULL
+    ) +
+    labs(title = title, x = "Year", y = "Predictor value") +
+    theme_bw(base_size = 11) +
+    theme(
+      panel.grid.major.x = element_blank(),
+      legend.position = "none"
+    )
+}
+
+boxplot_VI <- make_boxplot(vi_vars, "a) Vegetation indices")
+boxplot_ILR <- make_boxplot(ilr_vars, "b) ILR spectral balances")
+
+boxplot_VI
+ggsave("Figures/Figures_01/boxplot_plot_VI.png", width = 10, height = 5, dpi = 600)
+```
+
+```{r}
+boxplot_ILR
+ggsave("Figures/Figures_01/boxplot_plot_ILR.png", width = 10, height = 5, dpi = 600)
+```
+
+
+
+
+
+
+
+
 
 
 

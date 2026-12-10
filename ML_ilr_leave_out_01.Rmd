@@ -52,8 +52,6 @@ registerDoParallel(cl)
 
 # Tuning grids
 ```{r}
-set.seed(123)
-
 rf_grid <- grid_regular(
   mtry(range = c(2, 8)),
   min_n(range = c(2, 25)),
@@ -70,7 +68,7 @@ metrics_used <- yardstick::metric_set(
   yardstick::mae
 )
 
-
+set.seed(123)
 rf_tune <- tune_grid(
   rf_wf,
   resamples = cv_folds_ilr,
@@ -80,9 +78,11 @@ rf_tune <- tune_grid(
 stopCluster(cl)
 ```
 
+
 ```{r}
 show_best(rf_tune, metric = "rsq", n = 10)
 ```
+
 
 # Best models based on RMSE
 ```{r}
@@ -98,6 +98,8 @@ final_rf_wf  <- finalize_workflow(rf_wf, best_rf)
 # Fit final models on training data and evaluate on test data
 ```{r}
 data_split <- make_splits(train_ilr, test_ilr)
+
+set.seed(123)
 rf_final <- last_fit(final_rf_wf, data_split, metrics = metrics_used)
 ```
 
@@ -109,6 +111,7 @@ model_results <-
   pivot_wider(names_from = .metric, values_from = .estimate)
 
 model_results
+
 ```
 
 
@@ -119,6 +122,7 @@ rf_pred <- collect_predictions(rf_final) %>%
 
 all_predictions <- rf_pred
 ```
+
 
 # Observed vs predicted plot
 ```{r}
@@ -154,7 +158,7 @@ all_predictions_ilr <- bind_rows(
 metrics_plot <- all_predictions_ilr %>%
   group_by(dataset, model) %>%
   summarise(
-    R2   = yardstick::rsq_trad_vec(Yield_avg, .pred),
+    R2   = yardstick::rsq_vec(Yield_avg, .pred),
     RMSE = yardstick::rmse_vec(Yield_avg, .pred),
     MAE  = yardstick::mae_vec(Yield_avg, .pred),
     .groups = "drop"
@@ -226,7 +230,6 @@ ILR_pred <- all_predictions_ilr %>%
 ILR_pred
 ggsave("Figures/Figures_01/ILR_pred_plot.png", width = 6, height = 5, dpi = 600)
 ```
-
 ```{r}
 ilr_pred <- all_predictions_ilr %>%
   filter(dataset == "Validation (2024)") %>%
@@ -250,7 +253,6 @@ ilr_pred <- all_predictions_ilr %>%
     vjust = -0.1,
     size = 4
   ) +
-  facet_grid(. ~ model) +
   scale_x_continuous(
     limits = c(0, NA),
     expand = expansion(mult = c(0, 0.05))
@@ -263,7 +265,7 @@ ilr_pred <- all_predictions_ilr %>%
   labs(
     x = expression("Observed yield" ~ (bu ~ ac^{-1})),
     y = expression("Predicted yield" ~ (bu ~ ac^{-1})),
-    title = "(B) ILR spectral balances"
+    title = "(b) ILR spectral balances"
   ) +
   theme_bw() +
   theme(
@@ -292,7 +294,7 @@ metrics_table <- all_predictions_ilr %>%
   group_by(dataset, model) %>%
   summarise(
     n    = n(),
-    R2   = yardstick::rsq_vec(truth = Yield_avg, estimate = .pred),
+    R2   =  yardstick::rsq_vec(truth = Yield_avg, estimate = .pred),
     RMSE = yardstick::rmse_vec(truth = Yield_avg, estimate = .pred),
     MAE  = yardstick::mae_vec(truth = Yield_avg, estimate = .pred),
     .groups = "drop"
@@ -305,6 +307,7 @@ metrics_table <- all_predictions_ilr %>%
 metrics_table
 ```
 
+
 # Variable importance for Random Forest
 ```{r}
 rf_fit <- extract_workflow(rf_final) %>%
@@ -312,7 +315,7 @@ rf_fit <- extract_workflow(rf_final) %>%
 vip(rf_fit, num_features = 15,
     aesthetics = list(fill = "midnightblue",
                       colour = "midnightblue")) +
-  labs(title = "(B) ILR spectral balances") +
+  labs(title = "(b) ILR spectral balances") +
   theme_bw() +
   theme(
     axis.title = element_text(size = 14),
