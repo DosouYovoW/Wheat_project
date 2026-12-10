@@ -23,12 +23,13 @@ This study compared conventional vegetation indices (VI) with compositional isom
 
 
 
-<img width="4800" height="3000" alt="ILR_ELA_plot" src="https://github.com/user-attachments/assets/8c66378a-49ef-4d08-a844-7518de885b57" /> 
+<img width="4800" height="3000" alt="ILR_ELA_plot_line" src="https://github.com/user-attachments/assets/d96b3e9e-a2d6-45ee-9ac4-32e765ef11ce" />
 
  **Figure 1**: Accumulated local effects (ALE) of eight ILR spectral balances on spring wheat yield predicted by the baseline random forest model.
 
- <img width="6000" height="3000" alt="corr_plot" src="https://github.com/user-attachments/assets/823b59c8-369a-479e-834a-052412ebba59" />   
  
+ <img width="6000" height="3000" alt="corr_plot" src="https://github.com/user-attachments/assets/98fe58d6-14d9-4199-a9cd-785eca8c4085" />
+   
 **Figure 2**: Pairwise correlation structure of (A) conventional vegetation indices and (B) isometric log-ratio (ILR) spectral balances derived from Sentinel-2 imagery. Values represent Pearson correlation coefficients.
 
 
